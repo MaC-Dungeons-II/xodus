@@ -24,8 +24,8 @@ use xodus::tokens::store::TokenStoreError;
 const MAGIC: u64 = 0x3247_4449_5242_5858;
 const REQUEST_MAGIC: u64 = 0x3151_4552_4243_4447;
 const ERROR: u64 = 0x8000_4005;
-const MSA_APP_ID: &str = "00000000497C1B94"; // Minecraft Dungeons II MSAAppId
-const TITLE_ID: i64 = 0x6B9D_E498;
+pub(crate) const MSA_APP_ID: &str = "00000000497C1B94"; // Minecraft Dungeons II MSAAppId
+pub(crate) const TITLE_ID: i64 = 0x6B9D_E498;
 const RELYING_PARTIES: [&str; 3] = [
     "http://xboxlive.com",
     "rp://api.minecraftservices.com/",

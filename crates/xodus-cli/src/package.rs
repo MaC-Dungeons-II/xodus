@@ -2,7 +2,6 @@ use inquire::Select;
 use xodus::XBOX_LIVE_PACKAGES_PC;
 use xodus::api::displaycatalog::find_products_by_id;
 use xodus::models::packagespc::{PackageDetails, PackageResponse};
-use xodus::models::secrets::Token;
 use xodus::tokens::TokenManager;
 
 pub async fn get_content_id(
@@ -79,27 +78,37 @@ pub async fn get_packages(
     tokens: &TokenManager,
     content_id: String,
 ) -> Result<PackageDetails, Box<dyn std::error::Error>> {
-    let dev_token = tokens.get_device_sts_token().unwrap();
-    let Token::Legacy(dev_token) = dev_token else {
-        return Err(Box::new(std::io::Error::other("Invalid STS token")));
-    };
-    let user_token = tokens.get_user_sts_token().unwrap();
-    let Token::Legacy(legacy) = user_token else {
-        return Err(Box::new(std::io::Error::other("Unsupported user token")));
-    };
-
-    let xsts_token =
-        xodus::api::xbox::run(client, dev_token, legacy, "http://update.xboxlive.com").await;
+    // The RPS user.auth.xboxlive.com route now answers 400 for these
+    // accounts; the SISU sign-in mac-session uses still works.
+    let (mut auth, sisu, device) = xodus::auth::do_sisu(
+        client,
+        tokens,
+        crate::commands::mac_session::MSA_APP_ID,
+        crate::commands::mac_session::TITLE_ID,
+    )
+    .await?;
+    let xsts = auth
+        .get_xsts_token(
+            Some(&device),
+            Some(&sisu.title_token),
+            Some(&sisu.user_token),
+            "http://update.xboxlive.com",
+        )
+        .await?;
+    let uhs = xsts
+        .display_claims
+        .as_ref()
+        .and_then(|c| c.xui.first())
+        .and_then(|xui| xui.get("uhs"))
+        .ok_or_else(|| std::io::Error::other("XSTS response missing uhs claim"))?
+        .clone();
 
     let response = client
         .get(format!(
             "{XBOX_LIVE_PACKAGES_PC}/GetBasePackage/{content_id}"
         ))
         .header("x-xbl-contract-version", "3")
-        .header(
-            "Authorization",
-            xodus::api::xbox::get_xsts_auth_header(xsts_token),
-        )
+        .header("Authorization", format!("XBL3.0 x={uhs};{}", xsts.token))
         .send()
         .await
         .unwrap();
