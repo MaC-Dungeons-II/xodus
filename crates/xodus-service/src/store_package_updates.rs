@@ -290,7 +290,7 @@ async fn observe(r: &Request, tokens: &TokenManager) -> Result<Outcome, Status> 
     {
         return Err(Status::Expired);
     }
-    let Token::Compact(rps) = Token::from(issued) else {
+    let Some(rps) = Token::from(issued).into_prefixed() else {
         return Err(Status::Unsupported);
     };
     let user = xodus::api::xbox::authenticate_xbox_user(&client, rps)

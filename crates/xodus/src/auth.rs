@@ -103,7 +103,7 @@ pub async fn do_sisu(
         )
         .await?;
 
-    let Token::Compact(ms_device_token) = device_token_resp.into() else {
+    let Some(ms_device_token) = Token::from(device_token_resp).into_prefixed() else {
         return Err(Box::new(std::io::Error::new(
             std::io::ErrorKind::BrokenPipe,
             "error",
@@ -158,11 +158,15 @@ pub async fn do_sisu(
     }
     let token: soap::RequestSecurityTokenResponse = collection.security_tokens.remove(0);
     let token: Token = token.into();
-    let Token::Compact(user_token) = token else {
-        return Err(Box::new(std::io::Error::new(
-            std::io::ErrorKind::BrokenPipe,
-            "error",
-        )));
+    let user_token = match token {
+        Token::Compact(t) => t,
+        Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
+        Token::Legacy(_) => {
+            return Err(Box::new(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "error",
+            )));
+        }
     };
 
     let mut auth = XalAuthenticator::new(

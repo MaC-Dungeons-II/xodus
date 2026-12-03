@@ -148,7 +148,7 @@ fn compact(response: soap::RequestSecurityTokenResponse) -> Result<(String, i64)
     if expiry <= chrono::Utc::now().timestamp() {
         return Err(Status::Expired);
     }
-    let Token::Compact(token) = Token::from(response) else {
+    let Some(token) = Token::from(response).into_prefixed() else {
         return Err(Status::Unsupported);
     };
     if token.is_empty() || token.len() > 65536 {

@@ -140,8 +140,11 @@ pub(crate) async fn acquire_msa_tokens(client:&reqwest::Client,tokens:&TokenMana
     let info=tokens.get_user().map_err(|_|Status::Unavailable)?;
     if info.puid.is_empty() || info.username.is_empty(){return Err(Status::Unavailable);}
     const APP:&str="{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
-    let device_ms=xodus::api::live::exchange_device_token(client,device.clone(),APP.into(),"www.microsoft.com".into(),Some(soap::PolicyReference::mbi_ssl())).await.map_err(|_|Status::Error)?;
-    let user_result=xodus::api::live::exchange_user_token(client,user,info.username,device,None,Some("Silent".into()),APP.into(),&[("www.microsoft.com".into(),Some(soap::PolicyReference::mbi_ssl()))]).await.map_err(Status::from)?;
+    // Licensing rejects the www.microsoft.com mbi_ssl tickets now issued in the
+    // delegated format; the token-broker scope (as on Windows) is accepted.
+    const SCOPE:&str="scope=service::www.microsoft.com::mbi_ssl&uaid=411DB533-6AEF-4B99-8C15-95B6E1C5A2EA&clientid={d6d5a677-0872-4ab0-9442-bb792fce85c5}";
+    let device_ms=xodus::api::live::exchange_device_token(client,device.clone(),APP.into(),SCOPE.into(),Some(soap::PolicyReference::token_broker())).await.map_err(|_|Status::Error)?;
+    let user_result=xodus::api::live::exchange_user_token(client,user,info.username,device,None,Some("Silent".into()),APP.into(),&[(SCOPE.into(),Some(soap::PolicyReference::token_broker()))]).await.map_err(Status::from)?;
     let user_ms=match user_result {
         ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponseCollection(mut c)) if c.security_tokens.len()==1=>c.security_tokens.remove(0),
         ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponse(r))=>*r,
@@ -150,8 +153,10 @@ pub(crate) async fn acquire_msa_tokens(client:&reqwest::Client,tokens:&TokenMana
         }),
         _=>return Err(Status::Error),
     };
-    let Token::Compact(device_ms)=Token::from(device_ms) else{return Err(Status::Unsupported);};
-    let Token::Compact(user_ms)=Token::from(user_ms) else{return Err(Status::Unsupported);};
+    // Licensing takes delegated tokens without a prefix.
+    let raw=|t:Token|match t {Token::Compact(t)|Token::DelegatedCompact(t)=>Ok(t),Token::Legacy(_)=>Err(Status::Unsupported)};
+    let device_ms=raw(Token::from(device_ms))?;
+    let user_ms=raw(Token::from(user_ms))?;
     Ok((device_ms,user_ms,info.puid))
 }
 

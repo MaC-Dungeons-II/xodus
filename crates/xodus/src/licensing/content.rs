@@ -20,6 +20,9 @@ pub enum LicenseContentError {
     /// not covered by the account's current subscription tier).
     #[error("not entitled to this content: {description}")]
     NotEntitled { description: String },
+
+    #[error("licensing service answered HTTP {status}: {body}")]
+    Status { status: u16, body: String },
 }
 
 // we might need a bump in xal-rs concerning reqwest,
@@ -60,6 +63,14 @@ pub async fn get_license_content(
         .send()
         .await?;
 
+    let status = response.status();
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        return Err(LicenseContentError::Status {
+            status: status.as_u16(),
+            body: body.chars().take(300).collect(),
+        });
+    }
     let content_res = response.json::<LicenseContentResponse>().await?;
     let content = match content_res {
         LicenseContentResponse::Success { license } => license,
