@@ -478,6 +478,10 @@ pub async fn run(
     .await;
     if let Err(err) = license {
         eprintln!("{}", err);
+        // EX_UNAVAILABLE: the launcher reports a missing connection.
+        if matches!(err, crate::license::LicenseFailure::Offline(_)) {
+            return ExitCode::from(69);
+        }
         return ExitCode::FAILURE;
     }
     let (key, game_splicense) = license.unwrap();
